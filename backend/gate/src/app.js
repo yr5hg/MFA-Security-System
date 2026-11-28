@@ -116,6 +116,7 @@ export function createApp({
     clients = null,
     exchangeCode,
     introspect,
+    frontend = null,
     faceDependencies = null,
     referenceStore = faceDependencies?.references ?? null
 } = {}) {
@@ -263,6 +264,10 @@ export function createApp({
             return sendJson(res, 400, {
                 error: 'invalid_request'
             });
+        }
+
+        if (frontend?.serve(req, res)) {
+            return;
         }
 
         purgeAuthentication();
@@ -489,7 +494,7 @@ export function createApp({
 
                 return redirect(
                     res,
-                    '/attempts/current',
+                    frontend ? '/' : '/attempts/current',
                     {
                         'Set-Cookie': buildSessionCookie(
                             result.sessionToken
