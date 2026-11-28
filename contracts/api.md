@@ -1,10 +1,10 @@
 # Integration contract
 
-**Implementation revision 0.7 · 28 November 2026 · Phase 2**
+**Implementation revision 0.8 · Phase 2**
 
-This document defines the minimum integration agreement for the team's Kali Linux demonstration. The trusted gate has been implemented and developer-tested on Kali Linux. Final frontend integration and independent evaluation remain pending. The browser, Keycloak, Node.js gate and private Human verifier are intended to run in the Kali lab. No Python or external face-verification API is required.
+This document defines the minimum integration agreement for the team's Kali Linux demonstration. The trusted gate has been implemented and developer-tested on Kali Linux. Frontend integration has been implemented and developer-tested. Independent evaluation remains pending. The browser, Keycloak, Node.js gate and private Human verifier are intended to run in the Kali lab. No Python or external face-verification API is required.
 
-**Current Kali lab status:** The trusted gate and Keycloak HTTPS integration have been successfully tested on Anas's Kali Linux VM. The Keycloak issuer is `https://id.test:8443/realms/multi-factor-authentication` and the gate origin is `https://gate.test:8444`. Team-wide deployment and independent evaluation remain pending.
+**Current Kali lab status:** The integrated browser frontend, trusted gate, Keycloak and private face verifier have been developer-tested on Anas's Kali Linux VM. The Keycloak issuer is `https://id.test:8443/realms/multi-factor-authentication` and the gate origin is `https://gate.test:8444`. Team-wide deployment and independent evaluation remain pending.
 
 ## 1. Components and access rules
 
@@ -19,7 +19,7 @@ This document defines the minimum integration agreement for the team's Kali Linu
 | Login methods | Fresh password + TOTP, **or** fresh password + server-verified face. Exactly one second factor per login. |
 | Protected actions | `view` for permitted users, `admin` for administrators; enrollment and approval are separate sensitive actions. |
 
-The protected lab resource is owned by the gate; `lab-resource` is an audience label, **not a separate server**. The ID token must have the selected Keycloak client as its audience. For access-token introspection, configure the access token to include both `lab-resource` and the selected client as audiences, and use that same client to perform introspection. No third client is needed.
+The protected lab resource is root-owned and readable by the gate service account; `lab-resource` is an audience label, **not a separate server**. The ID token must have the selected Keycloak client as its audience. For access-token introspection, configure the access token to include both `lab-resource` and the selected client as audiences, and use that same client to perform introspection. No third client is needed.
 
 ## 2. Browser-to-gate interfaces
 
@@ -102,17 +102,44 @@ after successful OIDC callback session rotation.
 
 ### 2.2 Integration status
 
-The successful OIDC callback currently redirects to:
+Successful OIDC callbacks redirect to the application
+homepage when frontend hosting is configured:
+
+    /
+
+Backend-only mode retains the callback destination:
 
     /attempts/current
 
-Returning the browser to the final frontend requires
-a coordinated integration change.
+The integrated frontend obtains fresh session status
+and CSRF information after callback navigation.
+
+Failed callbacks remain denied with an HTTP 401
+response.
 
 Local logout is implemented and tested.
 Keycloak SSO logout is not yet implemented.
 
 Temporary laboratory pages are disabled by default.
+
+Integrated frontend configuration:
+
+    FRONTEND_DIR=/opt/mfa-lab/gate/frontend
+
+The gate serves only these public assets:
+
+- /
+- /style.css
+- /js/api-client.js
+- /js/api-feedback.js
+- /js/camera.js
+- /js/app.js
+
+The deployed assets are root-owned and are not
+writable by the gate service account.
+
+Mock API files, tests, backend source files and
+private configuration are not publicly served.
 
 The gate currently uses an experimental face
 similarity threshold of 0.66.
