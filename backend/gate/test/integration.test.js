@@ -3693,3 +3693,107 @@ test('explicit laboratory mode enables both testing pages', async () => {
         enableOperations: true
     });
 });
+
+test('authentication attempts reject unexpected authorization fields', async () => {
+    await withApp(async app => {
+        await app.initialize();
+
+        for (const extra of [
+            { role: 'administrator' },
+            { authorized: true },
+            { passwordVerified: true },
+            { totpVerified: true },
+            { faceVerified: true },
+            { subject: 'different-account' }
+        ]) {
+            const response = await app.post('/attempts', {
+                method: 'totp',
+                action: 'view',
+                ...extra
+            });
+
+            assert.equal(response.status, 400);
+
+            assert.equal(
+                response.headers.get('location'),
+                null
+            );
+        }
+
+        const current = await app.initialize();
+
+        assert.equal(current.status, 'idle');
+    });
+});
+
+test('authentication attempts reject unexpected query parameters', async () => {
+    await withApp(async app => {
+        await app.initialize();
+
+        const response = await app.post(
+            '/attempts?role=administrator',
+            {
+                method: 'totp',
+                action: 'view'
+            }
+        );
+
+        assert.equal(response.status, 400);
+        assert.equal(response.headers.get('location'), null);
+    });
+});
+
+test('cancellation rejects unexpected request parameters', async () => {
+    await withApp(async app => {
+        await app.initialize();
+
+        await app.begin('totp', 'view');
+
+        const invalid = await app.post(
+            '/attempts/cancel',
+            { targetSubject: 'different-account' }
+        );
+
+        assert.equal(invalid.status, 400);
+
+        const invalidQuery = await app.post(
+            '/attempts/cancel?all=true'
+        );
+
+        assert.equal(invalidQuery.status, 400);
+
+        const current = await app.initialize();
+
+        assert.equal(current.status, 'pending_oidc');
+
+        const valid = await app.post('/attempts/cancel');
+
+        assert.equal(valid.status, 200);
+    });
+});
+
+test('logout rejects unexpected request parameters', async () => {
+    await withApp(async app => {
+        await authenticate(app, 'view', 'totp');
+
+        const invalid = await app.post('/logout', {
+            subject: 'different-account'
+        });
+
+        assert.equal(invalid.status, 400);
+
+        const invalidQuery = await app.post(
+            '/logout?all=true'
+        );
+
+        assert.equal(invalidQuery.status, 400);
+
+        const current = await app.initialize();
+
+        assert.equal(current.status, 'totp_verified');
+
+        const valid = await app.post('/logout');
+
+        assert.equal(valid.status, 200);
+    });
+});
