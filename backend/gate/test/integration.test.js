@@ -11,6 +11,7 @@ async function withApp(
     callback,
     {
         enableOperations = false,
+        enableLabPages = false,
         faceDependencies = null,
         referenceStore = faceDependencies?.references ?? null
     } = {}
@@ -23,7 +24,8 @@ async function withApp(
         totpClientId: 'gate-totp',
         faceClientId: 'gate-face',
         resourceAudience: 'lab-resource',
-        attemptTtlSeconds: 300
+        attemptTtlSeconds: 300,
+        enableLabPages
     };
 
     if (faceDependencies) {
@@ -3583,5 +3585,111 @@ test('withdrawal authentication cannot use the face method or target another acc
         );
 
         assert.equal(wrongTarget.status, 400);
+    });
+});
+
+test('temporary biometric lab uses a restrictive script policy', async () => {
+    await withApp(async app => {
+        const response = await app.request('/lab/biometrics');
+
+        assert.equal(response.status, 200);
+
+        assert.equal(
+            response.headers.get('cache-control'),
+            'no-store'
+        );
+
+        const policy = response.headers.get(
+            'content-security-policy'
+        );
+
+        const html = await response.text();
+
+        const match = html.match(
+            /<script nonce="([A-Za-z0-9_-]+)">/
+        );
+
+        assert.ok(match);
+
+        assert.ok(
+            policy.includes(
+                "script-src 'nonce-" + match[1] + "'"
+            )
+        );
+
+        assert.ok(policy.includes("connect-src 'self'"));
+
+        assert.ok(
+            !policy.includes("'unsafe-inline'")
+        );
+    }, { enableLabPages: true });
+});
+
+test('temporary laboratory pages are unavailable by default', async () => {
+    await withApp(async app => {
+        for (const path of [
+            '/lab/login',
+            '/lab/biometrics'
+        ]) {
+            const response = await app.request(path);
+
+            assert.equal(response.status, 404);
+
+            assert.deepEqual(
+                await response.json(),
+                { error: 'not_found' }
+            );
+
+            assert.equal(
+                response.headers.get('set-cookie'),
+                null
+            );
+        }
+
+        // The real authentication API remains available.
+        await authenticate(app, 'view', 'totp');
+
+        const result = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(result.status, 200);
+
+    }, { enableOperations: true });
+});
+
+test('explicit laboratory mode enables both testing pages', async () => {
+    await withApp(async app => {
+        for (const path of [
+            '/lab/login',
+            '/lab/biometrics'
+        ]) {
+            const response = await app.request(path);
+
+            assert.equal(response.status, 200);
+
+            assert.ok(
+                response.headers.get('content-type')
+                    .startsWith('text/html')
+            );
+
+            assert.equal(
+                response.headers.get('cache-control'),
+                'no-store'
+            );
+        }
+
+        // Enabling test pages does not grant authorization.
+        await app.initialize();
+
+        const result = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(result.status, 409);
+
+    }, {
+        enableLabPages: true,
+        enableOperations: true
     });
 });

@@ -108,3 +108,42 @@ test('loaded configuration is immutable', () => {
 
     assert.equal(Object.isFrozen(config), true);
 });
+
+test('temporary lab interfaces are disabled by default', () => {
+    const env = { ...exampleEnv };
+
+    delete env.ENABLE_LAB_PAGES;
+
+    assert.equal(
+        loadConfig(env).enableLabPages,
+        false
+    );
+
+    assert.equal(
+        loadConfig({
+            ...exampleEnv,
+            ENABLE_LAB_PAGES: 'false'
+        }).enableLabPages,
+        false
+    );
+});
+
+test('temporary lab interfaces require explicit activation', () => {
+    const config = loadConfig({
+        ...exampleEnv,
+        ENABLE_LAB_PAGES: 'true'
+    });
+
+    assert.equal(config.enableLabPages, true);
+});
+
+test('invalid laboratory mode configuration fails closed', () => {
+    for (const value of ['yes', '1', 'TRUE', '', 'invalid']) {
+        assert.throws(() => {
+            loadConfig({
+                ...exampleEnv,
+                ENABLE_LAB_PAGES: value
+            });
+        }, /Invalid ENABLE_LAB_PAGES configuration/);
+    }
+});
