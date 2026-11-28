@@ -102,3 +102,98 @@ label {
 [hidden] {
     display: none !important;
 }
+
+/* Integrated authentication interface */
+
+body {
+    align-items: flex-start;
+}
+
+main {
+    max-width: 760px;
+}
+
+section {
+    border-top: 1px solid #475569;
+    padding: 20px 0;
+}
+
+section h2 {
+    margin-top: 0;
+}
+
+select,
+input[type="text"] {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 15px;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #f1f5f9;
+    font-size: 15px;
+}
+
+select:focus-visible,
+input:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 3px;
+}
+
+select:disabled,
+input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+input[type="checkbox"] {
+    accent-color: #2563eb;
+}
+
+#session-status,
+#gate-feedback {
+    color: #7dd3fc;
+    overflow-wrap: anywhere;
+}
+
+#operation-result {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #0f172a;
+    border-radius: 8px;
+    padding: 15px;
+    color: #e2e8f0;
+}
+
+#operation-result:empty {
+    display: none;
+}
+
+#cancel-attempt-btn,
+#logout-btn,
+#withdraw-btn {
+    background: #b91c1c;
+}
+
+#approval-confirmation,
+#withdraw-confirmation,
+#enrollment-consent-section {
+    padding: 15px;
+    margin: 12px 0;
+    border: 1px solid #475569;
+    border-radius: 8px;
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 12px;
+    }
+
+    main {
+        padding: 20px;
+    }
+
+    button {
+        width: 100%;
+    }
+}

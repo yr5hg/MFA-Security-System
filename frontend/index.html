@@ -11,94 +11,212 @@
 
     <main>
         <h1>MFA Security System</h1>
-        <p>Select your authentication method</p>
 
         <section id="method-selection">
-            <button id="totp-btn">
+            <h2>Authentication</h2>
+
+            <label for="action-select">
+                Select protected action:
+            </label>
+
+            <select id="action-select" disabled>
+                <option value="view">View Resource</option>
+                <option value="admin">Admin Operation</option>
+            </select>
+
+            <p>Select your authentication method:</p>
+
+            <button id="totp-btn" disabled>
                 Password + TOTP
             </button>
 
-            <button id="face-btn">
+            <button id="face-btn" disabled>
                 Password + Face Verification
             </button>
         </section>
+
+        <section id="session-section">
+            <h2>Authentication Status</h2>
+
+            <p id="session-status" role="status">
+                Connecting to the authentication server...
+            </p>
+
+            <button id="refresh-status">
+                Refresh Status
+            </button>
+        </section>
+
         <section id="face-management">
-    <h2>Face Management</h2>
+            <h2>Face Management</h2>
 
-    <p>Enrollment and replacement require administrator
-       approval and password + TOTP authentication.</p>
+            <p>
+                Enrollment and replacement require administrator
+                approval and fresh password + TOTP authentication.
+            </p>
 
-    <button id="enroll-btn" disabled>
-        Enroll Face
-    </button>
+            <button id="enroll-btn" disabled>
+                Enroll Face
+            </button>
 
-    <button id="replace-btn" disabled>
-        Replace Face
-    </button>
+            <button id="replace-btn" disabled>
+                Replace Face
+            </button>
+        </section>
 
-    <p>Demo interface - backend integration pending.</p>
-</section>
+        <section id="approval-section">
+            <h2>Administrator Approval</h2>
 
-<section id="privacy-section">
-    <h2>Biometric Privacy</h2>
+            <p>
+                This operation requires administrator privileges
+                and an in-person identity check.
+            </p>
 
-    <p>
-        Camera access requires your consent.
-        You can withdraw consent at any time.
-    </p>
+            <label for="approval-action">
+                Approval type:
+            </label>
 
-    <p>
-        This demo does not permanently store
-        or upload facial images.
-    </p>
+            <select id="approval-action" disabled>
+                <option value="approve_enroll">
+                    Approve Enrollment
+                </option>
+                <option value="approve_replace">
+                    Approve Replacement
+                </option>
+            </select>
 
-    <button id="delete-face-btn" disabled>
-        Request Face Data Deletion
-    </button>
+            <label for="target-subject">
+                Target Keycloak Account ID:
+            </label>
 
-    <p>
-        Face data deletion requires backend integration.
-    </p>
-</section>
+            <input id="target-subject"
+                   type="text"
+                   autocomplete="off"
+                   disabled>
 
-<section id="camera-section" hidden>
+            <button id="authenticate-admin-btn" disabled>
+                Authenticate Administrator
+            </button>
+
+            <div id="approval-confirmation" hidden>
+                <label>
+                    <input type="checkbox" id="identity-checked">
+                    I verified the participant's identity in person.
+                </label>
+
+                <button id="approve-btn" disabled>
+                    Issue Approval
+                </button>
+            </div>
+        </section>
+
+        <section id="privacy-section">
+            <h2>Biometric Privacy</h2>
+
+            <p>
+                Camera access requires your consent.
+                You can withdraw camera consent at any time.
+            </p>
+
+            <p>
+                Facial images are captured temporarily and sent
+                only to the authorized authentication server.
+                The browser does not permanently store facial images.
+            </p>
+
+            <button id="delete-face-btn" disabled>
+                Request Face Data Deletion
+            </button>
+
+            <div id="withdraw-confirmation" hidden>
+                <label>
+                    <input type="checkbox" id="withdraw-confirmed">
+                    I confirm removal of my biometric reference.
+                </label>
+
+                <button id="withdraw-btn" disabled>
+                    Confirm Withdrawal
+                </button>
+            </div>
+        </section>
+
+        <section id="camera-section" hidden>
             <h2>Face Capture</h2>
 
             <p>For a clear facial capture:</p>
 
-<ul>
-    <li>Make sure only one face is visible.</li>
-    <li>Position your face in the center.</li>
-    <li>Look directly at the camera.</li>
-    <li>Ensure good and even lighting.</li>
-    <li>Keep your face unobstructed.</li>
-    <li>Remain still while capturing.</li>
-</ul>
+            <ul>
+                <li>Make sure only one face is visible.</li>
+                <li>Position your face in the center.</li>
+                <li>Look directly at the camera.</li>
+                <li>Ensure good and even lighting.</li>
+                <li>Keep your face unobstructed.</li>
+                <li>Remain still while capturing.</li>
+            </ul>
 
-<p>
-    Camera access stops automatically after 60 seconds.
-    You can withdraw consent or cancel at any time.
-</p>
+            <p>
+                Camera access stops automatically after 60 seconds.
+                You can withdraw consent or cancel at any time.
+            </p>
 
             <label>
                 <input type="checkbox" id="consent">
                 I consent to camera capture.
             </label>
 
-            <video id="preview" autoplay
-                   playsinline muted></video>
+            <div id="enrollment-consent-section" hidden>
+                <label>
+                    <input type="checkbox" id="enrollment-consent">
+                    I consent to storing or replacing my facial reference.
+                </label>
+            </div>
+
+            <video id="preview" autoplay playsinline muted></video>
 
             <canvas id="canvas" hidden></canvas>
 
-            <button id="start-camera">Start Camera</button>
-            <button id="capture-btn" disabled>Capture</button>
-            <button id="cancel-btn">Cancel</button>
+            <button id="start-camera" disabled>
+                Start Camera
+            </button>
+
+            <button id="capture-btn" disabled>
+                Capture
+            </button>
+
+            <button id="cancel-btn">
+                Stop Camera
+            </button>
 
             <p id="status" role="status"></p>
         </section>
+
+        <section id="operations-section">
+            <h2>Protected Operations</h2>
+
+            <button id="execute-btn" disabled>
+                Execute Protected Operation
+            </button>
+
+            <button id="cancel-attempt-btn" disabled>
+                Cancel Authentication Attempt
+            </button>
+
+            <button id="logout-btn" disabled>
+                Local Logout
+            </button>
+        </section>
+
+        <section id="result-section">
+            <h2>Result</h2>
+            <p id="gate-feedback" role="status"></p>
+            <pre id="operation-result"></pre>
+        </section>
+
     </main>
 
-    <script src="js/mock-api.js"></script>
-<script src="js/camera.js"></script>
+    <script src="js/api-client.js"></script>
+    <script src="js/api-feedback.js"></script>
+    <script src="js/camera.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>

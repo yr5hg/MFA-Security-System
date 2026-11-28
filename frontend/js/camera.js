@@ -1,238 +1,348 @@
-const faceBtn = document.getElementById("face-btn");
-const totpBtn = document.getElementById("totp-btn");
-const cameraSection = document.getElementById("camera-section");
-const consent = document.getElementById("consent");
-const preview = document.getElementById("preview");
-const startBtn = document.getElementById("start-camera");
-const captureBtn = document.getElementById("capture-btn");
-const cancelBtn = document.getElementById("cancel-btn");
-const status = document.getElementById("status");
+const cameraController = (() => {
+    const cameraSection = document.getElementById("camera-section");
+    const cameraTitle = cameraSection.querySelector("h2");
+    const consent = document.getElementById("consent");
+    const enrollmentConsent = document.getElementById("enrollment-consent");
+    const enrollmentSection = document.getElementById("enrollment-consent-section");
+    const preview = document.getElementById("preview");
+    const canvas = document.getElementById("canvas");
+    const startBtn = document.getElementById("start-camera");
+    const captureBtn = document.getElementById("capture-btn");
+    const cancelBtn = document.getElementById("cancel-btn");
+    const status = document.getElementById("status");
 
-let stream = null;
-let generation = 0;
-let cameraTimer = null;
-const CAMERA_TIMEOUT_MS = 60000;
-function stopCamera() {
-                 clearTimeout(cameraTimer);
-    cameraTimer = null; generation++;
+    const CAMERA_TIMEOUT_MS = 60000;
+    const MAX_IMAGE_BYTES = 1048576;
 
-    if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
+    let stream = null;
+    let generation = 0;
+    let cameraTimer = null;
+    let submission = null;
+    let operation = null;
+    let submitCapture = null;
+    let ready = false;
+    let busy = false;
+
+    function requiresEnrollmentConsent() {
+        return operation === "enroll" || operation === "replace";
     }
 
-    preview.srcObject = null;
-    captureBtn.disabled = true;
-    startBtn.disabled = false;
-}
-
-faceBtn.addEventListener("click", () => {
-    cameraSection.hidden = false;
-    status.textContent = "Camera test only. Authentication is not connected.";
-});
-
-totpBtn.addEventListener("click", () => {
-    stopCamera();
-    consent.checked = false;
-    cameraSection.hidden = true;
-    alert("TOTP integration is pending.");
-});
-
-startBtn.addEventListener("click", async () => {
-    if (!consent.checked) {
-        status.textContent = "Please provide consent first.";
-        return;
+    function hasConsent() {
+        return consent.checked &&
+            (!requiresEnrollmentConsent() || enrollmentConsent.checked);
     }
 
-    stopCamera();
+    function updateControls() {
+        startBtn.disabled =
+            !operation || busy || !!stream || cameraTimer !== null;
 
-    if (!window.isSecureContext ||
-        !navigator.mediaDevices?.getUserMedia) {
+        captureBtn.disabled =
+            !operation || busy || !stream || !ready || !hasConsent();
+    }
+
+    function stopCamera() {
+        generation++;
+
+        clearTimeout(cameraTimer);
+        cameraTimer = null;
+
+        if (submission) {
+            submission.abort();
+            submission = null;
+        }
+
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+
+        preview.srcObject = null;
+        ready = false;
+        busy = false;
+
+        updateControls();
+    }
+
+    function clearConsent() {
+        consent.checked = false;
+        enrollmentConsent.checked = false;
+        updateControls();
+    }
+
+    function reset() {
         stopCamera();
-        status.textContent =
-            "Camera requires a secure browser context.";
-        return;
+
+        operation = null;
+        submitCapture = null;
+
+        clearConsent();
+
+        cameraSection.hidden = true;
+        enrollmentSection.hidden = true;
+
+        status.textContent = "";
+        canvas.width = 0;
+        canvas.height = 0;
+
+        updateControls();
     }
 
-    const request = generation;
-    startBtn.disabled = true;
-    cameraTimer = setTimeout(() => {
-    stopCamera();
-    consent.checked = false;
+    function configure(nextOperation, handler) {
+        const titles = {
+            verify: "Face Verification",
+            enroll: "Face Enrollment",
+            replace: "Face Replacement"
+        };
 
-    status.textContent =
-        "Camera session expired. Please provide consent and retry.";
+        if (!Object.hasOwn(titles, nextOperation) ||
+            typeof handler !== "function") {
+            throw new Error("Invalid camera configuration.");
+        }
 
-}, CAMERA_TIMEOUT_MS);
+        reset();
 
-    try {
-        const newStream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false
-        });
+        operation = nextOperation;
+        submitCapture = handler;
 
-        if (request !== generation || !consent.checked) {
-            newStream.getTracks().forEach(track => track.stop());
+        cameraTitle.textContent = titles[operation];
+        cameraSection.hidden = false;
+        enrollmentSection.hidden = !requiresEnrollmentConsent();
+
+        status.textContent =
+            "Provide consent before starting the camera.";
+
+        updateControls();
+    }
+
+    startBtn.addEventListener("click", async () => {
+        if (!operation || busy) return;
+
+        if (!hasConsent()) {
+            status.textContent =
+                "Please provide the required consent first.";
             return;
         }
 
-        stream = newStream;
-        preview.srcObject = stream;stream.getVideoTracks().forEach(track => {
-    track.addEventListener("ended", () => {
-        if (request !== generation) return;
-
         stopCamera();
 
-        status.textContent =
-            "Camera disconnected. Please reconnect and retry.";
-    });
-});
-        status.textContent = "Camera is ready.";
+        if (!window.isSecureContext ||
+            !navigator.mediaDevices?.getUserMedia) {
+            status.textContent =
+                "Camera requires a secure browser context.";
+            return;
+        }
 
-    } catch (error) {
-        if (request !== generation) return;
-        stopCamera();
-        const messages = {
-    NotAllowedError:
-        "Camera permission denied. Please allow access.",
-
-    NotFoundError:
-        "No camera detected. Please connect your camera.",
-
-    NotReadableError:
-        "Camera is busy or unavailable.",
-
-    OverconstrainedError:
-        "Camera settings are not supported.",
-
-    SecurityError:
-        "Camera access is blocked for security reasons."
-};
-
-status.textContent =
-    messages[error.name] ||
-    "Camera startup failed. Please try again."; }
-});
-
-cancelBtn.addEventListener("click", () => {
-    stopCamera();
-    consent.checked = false;
-    cameraSection.hidden = true;
-});
-
-consent.addEventListener("change", () => {
-    if (!consent.checked) {
-        stopCamera();
-        status.textContent = "Consent withdrawn.";
-    }
-});
-
-window.addEventListener("pagehide", stopCamera);
-const canvas = document.getElementById("canvas");
-const MAX_IMAGE_BYTES = 1048576;
-
-preview.addEventListener("playing", () => {
-    if (stream && consent.checked) {
-        captureBtn.disabled = false;
-    }
-});
-
-captureBtn.addEventListener("click", () => {
-    if (!stream || !consent.checked ||
-        !preview.videoWidth || !preview.videoHeight) {
-        stopCamera();
-        status.textContent = "Camera is not ready.";
-        return;
-    }
-
-    try {
-        const scale = Math.min(
-            1,
-            640 / Math.max(preview.videoWidth, preview.videoHeight)
-        );
-
-        canvas.width = Math.round(preview.videoWidth * scale);
-        canvas.height = Math.round(preview.videoHeight * scale);
-
-        const context = canvas.getContext("2d");
-
-        context.drawImage(
-            preview, 0, 0,
-            canvas.width, canvas.height
-        );
-
-        stopCamera();
         const request = generation;
 
-        canvas.toBlob((blob) => {
-            if (request !== generation || !consent.checked) {
+        cameraTimer = setTimeout(() => {
+            stopCamera();
+            clearConsent();
+
+            status.textContent =
+                "Camera session expired. Please provide consent and retry.";
+        }, CAMERA_TIMEOUT_MS);
+
+        updateControls();
+
+        try {
+            const newStream =
+                await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: false
+                });
+
+            if (request !== generation ||
+                !operation || !hasConsent()) {
+                newStream.getTracks().forEach(track => track.stop());
                 return;
             }
 
-            if (!blob || blob.type !== "image/jpeg") {
-                status.textContent = "Image capture failed.";
-                return;
-            }
+            stream = newStream;
+            preview.srcObject = stream;
 
-            if (blob.size > MAX_IMAGE_BYTES) {
-                status.textContent = "Image is too large. Please retry.";
-                return;
-            }
+            stream.getVideoTracks().forEach(track => {
+                track.addEventListener("ended", () => {
+                    if (request !== generation) return;
 
-            const operations = {
-    "Face Verification": "verify",
-    "Face Enrollment": "enroll",
-    "Face Replacement": "replace"
-};
+                    stopCamera();
 
-const operation = operations[cameraTitle.textContent];
+                    status.textContent =
+                        "Camera disconnected. Please reconnect and retry.";
+                });
+            });
 
-const result = submitDemoCapture(operation, blob);
+            status.textContent = "Camera is starting.";
+            updateControls();
 
-const sizeKB = (blob.size / 1024).toFixed(2);
+        } catch (error) {
+            if (request !== generation) return;
 
-status.textContent = result.accepted
-    ? result.message + " Image size: " + sizeKB + " KB."
-    : result.message;
+            stopCamera();
 
-        }, "image/jpeg", 0.85);
+            const messages = {
+                NotAllowedError:
+                    "Camera permission denied. Please allow access.",
+                NotFoundError:
+                    "No camera detected. Please connect your camera.",
+                NotReadableError:
+                    "Camera is busy or unavailable.",
+                OverconstrainedError:
+                    "Camera settings are not supported.",
+                SecurityError:
+                    "Camera access is blocked for security reasons."
+            };
 
-    } catch (error) {
+            status.textContent =
+                messages[error.name] ||
+                "Camera startup failed. Please try again.";
+        }
+    });
+
+    preview.addEventListener("playing", () => {
+        if (stream && hasConsent()) {
+            ready = true;
+            status.textContent = "Camera is ready.";
+            updateControls();
+        }
+    });
+
+    captureBtn.addEventListener("click", () => {
+        if (!operation || busy || !stream || !ready ||
+            !hasConsent() ||
+            !preview.videoWidth || !preview.videoHeight) {
+            stopCamera();
+            status.textContent = "Camera is not ready.";
+            return;
+        }
+
+        try {
+            const scale = Math.min(
+                1,
+                640 / Math.max(
+                    preview.videoWidth,
+                    preview.videoHeight
+                )
+            );
+
+            canvas.width =
+                Math.round(preview.videoWidth * scale);
+
+            canvas.height =
+                Math.round(preview.videoHeight * scale);
+
+            const context = canvas.getContext("2d");
+
+            context.drawImage(
+                preview, 0, 0,
+                canvas.width, canvas.height
+            );
+
+            const selectedOperation = operation;
+            const handler = submitCapture;
+
+            stopCamera();
+
+            const request = generation;
+            const controller = new AbortController();
+
+            submission = controller;
+            busy = true;
+
+            updateControls();
+
+            status.textContent = "Preparing image...";
+
+            canvas.toBlob(async blob => {
+                if (request !== generation ||
+                    !hasConsent()) return;
+
+                try {
+                    if (!blob ||
+                        blob.type !== "image/jpeg" ||
+                        blob.size === 0) {
+                        status.textContent =
+                            "Image capture failed.";
+                        return;
+                    }
+
+                    if (blob.size > MAX_IMAGE_BYTES) {
+                        status.textContent =
+                            "Image is too large. Please retry.";
+                        return;
+                    }
+
+                    status.textContent =
+                        "Submitting image securely...";
+
+                    const message = await handler({
+                        operation: selectedOperation,
+                        image: blob,
+                        enrollmentConsent:
+                            enrollmentConsent.checked,
+                        signal: controller.signal
+                    });
+
+                    if (request === generation) {
+                        status.textContent =
+                            message ||
+                            "Request completed. Check the result.";
+                    }
+
+                } catch {
+                    if (request === generation) {
+                        status.textContent =
+                            "Request failed. Check authentication status.";
+                    }
+
+                } finally {
+                    if (request === generation) {
+                        submission = null;
+                        busy = false;
+                        clearConsent();
+                        updateControls();
+                    }
+                }
+
+            }, "image/jpeg", 0.85);
+
+        } catch {
+            stopCamera();
+            clearConsent();
+
+            status.textContent =
+                "Capture failed. Please retry.";
+
+        } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
+    });
+
+    cancelBtn.addEventListener("click", () => {
         stopCamera();
-        status.textContent = "Capture failed. Please retry.";
-    } finally {
-        canvas.width = 0;
-        canvas.height = 0;
+        clearConsent();
+
+        status.textContent = "Camera stopped.";
+    });
+
+    function consentChanged() {
+        if (!hasConsent()) {
+            stopCamera();
+            status.textContent = "Required consent withdrawn.";
+        }
+
+        updateControls();
     }
-});
-const enrollBtn = document.getElementById("enroll-btn");
-const replaceBtn = document.getElementById("replace-btn");
-const cameraTitle = cameraSection.querySelector("h2");
 
-function openCaptureDemo(operation) {
-    stopCamera();
-    consent.checked = false;
-    cameraSection.hidden = false;
-    cameraTitle.textContent = operation;
+    consent.addEventListener("change", consentChanged);
+    enrollmentConsent.addEventListener("change", consentChanged);
 
-    status.textContent =
-        "Demo only. No real enrollment or replacement.";
-}
+    window.addEventListener("pagehide", reset);
 
-enrollBtn.disabled = false;
-replaceBtn.disabled = false;
+    reset();
 
-enrollBtn.textContent = "Enroll Face (Demo)";
-replaceBtn.textContent = "Replace Face (Demo)";
-
-enrollBtn.addEventListener("click", () => {
-    openCaptureDemo("Face Enrollment");
-});
-
-replaceBtn.addEventListener("click", () => {
-    openCaptureDemo("Face Replacement");
-});
-
-faceBtn.addEventListener("click", () => {
-    openCaptureDemo("Face Verification");
-});
+    return {
+        configure,
+        reset
+    };
+})();
