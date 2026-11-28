@@ -15,26 +15,36 @@ The participant's identity must be verified in person.
 1. Verify the participant's identity in person.
 2. Identify the exact Keycloak account.
 3. Stop the MFA gate to prevent protected operations.
-4. Disable the affected Keycloak account temporarily.
-5. Revoke its existing Keycloak sessions and any
+4. Disable face authentication in the gate configuration.
+5. Disable the affected Keycloak account temporarily.
+6. Revoke its existing Keycloak sessions and any
    applicable offline sessions.
-6. Reset compromised or unavailable credentials.
-7. Require the participant to establish new credentials
-   under supervision.
-8. Revoke remaining old Keycloak sessions and verify
-   that old tokens cannot authorize operations.
-9. Keep face authentication disabled until the recovered
-   account's previous biometric reference is withdrawn.
-10. Re-enable the participant's account and restart the
-    gate with face authentication disabled.
-11. Require fresh password and TOTP authentication.
-12. Withdraw the previous biometric reference using
-    the dedicated face_withdraw operation.
-13. Verify that withdrawal succeeded.
-14. Require a new administrator approval before any
+7. Reset compromised or unavailable credentials.
+8. Delete the old OTP credential when performing
+   TOTP recovery and require Configure OTP.
+9. Re-enable the affected account.
+10. Restart the gate with face authentication disabled.
+11. Supervise configuration of the new credentials.
+12. Revoke the credential setup session.
+13. Require fresh password and TOTP authentication.
+14. Verify that old credentials and revoked
+    authorization cannot grant access.
+15. Require a dedicated face_withdraw authentication
+    and withdraw any previous biometric reference.
+16. Verify that withdrawal succeeded.
+17. Require a new administrator approval before
     subsequent biometric enrollment.
-15. Restore face authentication only after the
+18. Restore face authentication only after the
     supervisor confirms successful recovery.
+
+The initial OTP configuration callback may be
+rejected by strict authentication validation.
+
+After completing OTP setup, revoke the setup
+session and require fresh authentication.
+
+Never weaken authentication validation to allow
+the credential setup callback to succeed.
 
 Stopping and restarting the gate clears all in-memory
 sessions, proofs, approvals and pending attempts.
