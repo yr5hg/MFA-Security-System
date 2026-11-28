@@ -867,6 +867,20 @@ export function createApp({
                 try {
                     clearAuthentication(session);
 
+                    if (
+                        url.search ||
+                        Object.keys(body).some(key => ![
+                            'method',
+                            'action',
+                            'targetSubject',
+                            'csrfToken'
+                        ].includes(key))
+                    ) {
+                        throw new Error(
+                            'Invalid authentication request'
+                        );
+                    }
+
                     const attempt = attempts.create(
                         session,
                         body.method,
@@ -895,6 +909,17 @@ export function createApp({
             }
 
             if (url.pathname === '/attempts/cancel') {
+                if (
+                    url.search ||
+                    Object.keys(body).some(
+                        key => key !== 'csrfToken'
+                    )
+                ) {
+                    return sendJson(res, 400, {
+                        error: 'invalid_request'
+                    });
+                }
+
                 clearAuthentication(session);
 
                 return sendJson(res, 200, {
@@ -903,6 +928,17 @@ export function createApp({
             }
 
             if (url.pathname === '/logout') {
+                if (
+                    url.search ||
+                    Object.keys(body).some(
+                        key => key !== 'csrfToken'
+                    )
+                ) {
+                    return sendJson(res, 400, {
+                        error: 'invalid_request'
+                    });
+                }
+
                 clearAuthentication(session);
                 sessions.revoke(sessionToken);
 
