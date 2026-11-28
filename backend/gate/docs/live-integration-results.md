@@ -48,7 +48,7 @@
 
 | Test | Reported result |
 |---|---|
-| Duplicate initial enrollment rejected | PASS |
+| Duplicate initial enrollment rejected | Live result not separately confirmed |
 | Administrator replacement approval | PASS |
 | Reference replacement | PASS |
 | Previous session invalidation | PASS |
@@ -68,9 +68,12 @@
 | Fresh authentication with recovered credentials | PASS |
 | Protected operation after recovery | PASS |
 | Old password rejected | PASS |
-| Withdrawal with face inference disabled | PASS |
+| Withdrawal request with face inference disabled | PASS; reference was already withdrawn |
 | Face verifier restoration | PASS |
 | Withdrawn reference remains unavailable | PASS |
+
+Active reference withdrawal while face inference is
+disabled is covered by automated integration testing.
 
 ## 6. Observed integration issues
 
