@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 
@@ -273,8 +274,49 @@ export function createApp({
         let session = sessions.get(sessionToken);
 
 
+
+        // Temporary local biometric integration interface.
+        if (
+            config.enableLabPages === true &&
+            req.method === 'GET' &&
+            url.pathname === '/lab/biometrics'
+        ) {
+            const headers = {};
+
+            if (!session) {
+                const created = sessions.create();
+
+                session = created.session;
+
+                headers['Set-Cookie'] =
+                    buildSessionCookie(created.token);
+            }
+
+            const nonce = randomBytes(24)
+                .toString('base64url');
+
+            res.writeHead(200, {
+                ...SECURITY_HEADERS,
+                'Content-Type': 'text/html; charset=utf-8',
+                'Referrer-Policy': 'same-origin',
+                'Content-Security-Policy':
+                    "default-src 'none'; base-uri 'none'; " +
+                    "frame-ancestors 'none'; connect-src 'self'; " +
+                    "script-src 'nonce-" + nonce + "'; " +
+                    "form-action 'self' https://id.test:8443",
+                ...headers
+            });
+
+            return res.end(
+                "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>MFA Biometric Lab</title>\n</head>\n<body>\n    <h1>MFA Biometric Integration Lab</h1>\n    <p>Temporary local testing interface.</p>\n\n    <h2>1. Administrator Approval</h2>\n\n    <form method=\"POST\" action=\"/attempts\">\n        <input type=\"hidden\" name=\"csrfToken\"\n               value=\"__CSRF__\">\n        <input type=\"hidden\" name=\"method\" value=\"totp\">\n\n        <select name=\"action\">\n            <option value=\"approve_enroll\">\n                Approve enrollment\n            </option>\n            <option value=\"approve_replace\">\n                Approve replacement\n            </option>\n        </select>\n\n        <p>\n            <label for=\"target\">\n                Target Keycloak account ID:\n            </label>\n            <input id=\"target\" name=\"targetSubject\" required>\n        </p>\n\n        <button type=\"submit\">\n            Authenticate Administrator\n        </button>\n    </form>\n\n    <p>\n        <label>\n            <input type=\"checkbox\" id=\"identityChecked\">\n            I verified the participant's identity in person.\n        </label>\n    </p>\n\n    <button id=\"approve\">Issue Approval</button>\n\n    <hr>\n\n    <h2>2. Owner Authentication</h2>\n\n    <form method=\"POST\" action=\"/attempts\">\n        <input type=\"hidden\" name=\"csrfToken\"\n               value=\"__CSRF__\">\n\n        <select name=\"action\">\n            <option value=\"face_enroll\">Enroll Face</option>\n            <option value=\"face_replace\">Replace Face</option>\n            <option value=\"face_withdraw\">Withdraw Face</option>\n            <option value=\"view\">View Resource</option>\n            <option value=\"admin\">Admin Operation</option>\n        </select>\n\n        <button name=\"method\" value=\"totp\">\n            Password + TOTP\n        </button>\n\n        <button name=\"method\" value=\"face\">\n            Password + Face\n        </button>\n    </form>\n\n    <hr>\n\n    <h2>3. Biometric Capture</h2>\n\n    <p>\n        <input type=\"file\" id=\"image\" accept=\"image/jpeg\">\n    </p>\n\n    <p>\n        <label>\n            <input type=\"checkbox\" id=\"consent\">\n            I consent to storing or replacing my facial reference.\n        </label>\n    </p>\n\n    <button id=\"enroll\">Submit Enrollment / Replacement</button>\n    <button id=\"verify\">Verify Face</button>\n\n    <hr>\n\n    <h2>4. Protected Operations</h2>\n\n    <button id=\"execute\">Execute Protected Operation</button>\n    <button id=\"status\">Check Current Status</button>\n    <button id=\"cancel\">Cancel Attempt</button>\n    <button id=\"logout\">Local Logout</button>\n\n    <hr>\n\n    <h2>5. Withdrawal</h2>\n\n    <p>\n        <label>\n            <input type=\"checkbox\" id=\"withdrawConfirmed\">\n            I confirm removal of my biometric reference.\n        </label>\n    </p>\n\n    <button id=\"withdraw\">Withdraw Reference</button>\n\n    <h2>Result</h2>\n\n    <pre id=\"output\">Ready.</pre>\n\n    <script nonce=\"__NONCE__\">\n    'use strict';\n\n    const byId = id => document.getElementById(id);\n    const output = byId('output');\n\n    async function current() {\n        const response = await fetch('/attempts/current', {\n            cache: 'no-store',\n            credentials: 'same-origin'\n        });\n\n        if (!response.ok) {\n            throw new Error('Cannot retrieve session status');\n        }\n\n        return response.json();\n    }\n\n    function display(status, data) {\n        output.textContent =\n            'HTTP ' + status + '\\n\\n' +\n            JSON.stringify(data, null, 2);\n    }\n\n    async function post(path, data, extra = {}) {\n        const state = await current();\n\n        const response = await fetch(path, {\n            method: 'POST',\n            credentials: 'same-origin',\n            cache: 'no-store',\n            headers: {\n                'Content-Type': 'application/json',\n                'X-CSRF-Token': state.csrfToken\n            },\n            body: JSON.stringify(data),\n            ...extra\n        });\n\n        display(response.status, await response.json());\n    }\n\n    function bind(id, handler) {\n        byId(id).addEventListener('click', async () => {\n            const buttons = document.querySelectorAll('button');\n\n            buttons.forEach(button => {\n                button.disabled = true;\n            });\n\n            output.textContent = 'Processing...';\n\n            try {\n                await handler();\n            } catch (error) {\n                output.textContent = error.message;\n            } finally {\n                buttons.forEach(button => {\n                    button.disabled = false;\n                });\n            }\n        });\n    }\n\n    bind('status', async () => {\n        const state = await current();\n\n        delete state.csrfToken;\n        delete state.captureChallenge;\n\n        display(200, state);\n    });\n\n    bind('approve', async () => {\n        const state = await current();\n\n        if (\n            state.status !== 'totp_verified' ||\n            !['approve_enroll', 'approve_replace']\n                .includes(state.action)\n        ) {\n            throw new Error(\n                'Dedicated administrator authentication required'\n            );\n        }\n\n        if (!byId('identityChecked').checked) {\n            throw new Error('Identity verification required');\n        }\n\n        const targetSubject = byId('target').value.trim();\n\n        if (!targetSubject) {\n            throw new Error('Enter the target account ID');\n        }\n\n        await post('/factor/approvals', {\n            targetSubject,\n            operation: state.action === 'approve_replace'\n                ? 'replace'\n                : 'enroll',\n            identityChecked: true\n        });\n    });\n\n    async function capture(path) {\n        const state = await current();\n\n        const enrollment = path === '/face/enroll';\n\n        if (enrollment) {\n            if (\n                state.status !== 'totp_verified' ||\n                !['face_enroll', 'face_replace']\n                    .includes(state.action)\n            ) {\n                throw new Error(\n                    'Dedicated owner authentication required'\n                );\n            }\n\n            if (!byId('consent').checked) {\n                throw new Error('Explicit consent required');\n            }\n        } else if (state.status !== 'pending_face') {\n            throw new Error(\n                'A pending face authentication is required'\n            );\n        }\n\n        if (!state.captureChallenge) {\n            throw new Error(\n                state.enrollmentError ||\n                state.faceError ||\n                'No capture challenge available'\n            );\n        }\n\n        const image = byId('image').files[0];\n\n        if (\n            !image ||\n            image.type !== 'image/jpeg' ||\n            image.size === 0 ||\n            image.size > 1048576\n        ) {\n            throw new Error(\n                'Select a JPEG image no larger than 1 MiB'\n            );\n        }\n\n        const headers = {\n            'Content-Type': 'image/jpeg',\n            'X-CSRF-Token': state.csrfToken,\n            'X-Capture-Challenge': state.captureChallenge\n        };\n\n        if (enrollment) {\n            headers['X-Enrollment-Consent'] = 'true';\n        }\n\n        const response = await fetch(path, {\n            method: 'POST',\n            credentials: 'same-origin',\n            cache: 'no-store',\n            headers,\n            body: image\n        });\n\n        display(response.status, await response.json());\n\n        byId('image').value = '';\n        byId('consent').checked = false;\n    }\n\n    bind('enroll', () => capture('/face/enroll'));\n    bind('verify', () => capture('/face/verify'));\n\n    bind('execute', () => post('/operations/execute', {}));\n    bind('cancel', () => post('/attempts/cancel', {}));\n    bind('logout', () => post('/logout', {}));\n\n    bind('withdraw', async () => {\n        if (!byId('withdrawConfirmed').checked) {\n            throw new Error('Confirm withdrawal first');\n        }\n\n        await post('/face/withdraw', {\n            confirmWithdrawal: true\n        });\n    });\n    </script>\n</body>\n</html>\n"
+                    .replaceAll('__CSRF__', session.csrfToken)
+                    .replace('__NONCE__', nonce)
+            );
+        }
+
         // Temporary lab authentication testing interface.
         if (
+            config.enableLabPages === true &&
             req.method === 'GET' &&
             url.pathname === '/lab/login'
         ) {
