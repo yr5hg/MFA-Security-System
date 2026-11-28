@@ -147,3 +147,37 @@ test('invalid laboratory mode configuration fails closed', () => {
         }, /Invalid ENABLE_LAB_PAGES configuration/);
     }
 });
+
+test('frontend hosting requires an explicitly configured absolute directory', () => {
+    const env = { ...exampleEnv };
+
+    delete env.FRONTEND_DIR;
+
+    assert.equal(
+        loadConfig(env).frontendDir,
+        null
+    );
+
+    assert.equal(
+        loadConfig({
+            ...env,
+            FRONTEND_DIR: ''
+        }).frontendDir,
+        null
+    );
+
+    assert.equal(
+        loadConfig({
+            ...env,
+            FRONTEND_DIR: '/opt/mfa-lab/gate/frontend'
+        }).frontendDir,
+        '/opt/mfa-lab/gate/frontend'
+    );
+
+    assert.throws(() => {
+        loadConfig({
+            ...env,
+            FRONTEND_DIR: './frontend'
+        });
+    }, /Expected absolute path/);
+});

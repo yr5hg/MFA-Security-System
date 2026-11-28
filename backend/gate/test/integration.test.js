@@ -6,12 +6,15 @@ import { join } from 'node:path';
 import * as oidc from 'openid-client';
 
 import { createApp } from '../src/app.js';
+import { loadFrontend } from '../src/frontend.js';
+import { fileURLToPath } from 'node:url';
 
 async function withApp(
     callback,
     {
         enableOperations = false,
         enableLabPages = false,
+        frontend = null,
         faceDependencies = null,
         referenceStore = faceDependencies?.references ?? null
     } = {}
@@ -130,6 +133,7 @@ async function withApp(
     };
 
     const server = createApp({
+        frontend,
         config,
         clients,
         exchangeCode,
@@ -3795,5 +3799,157 @@ test('logout rejects unexpected request parameters', async () => {
         const valid = await app.post('/logout');
 
         assert.equal(valid.status, 200);
+    });
+});
+
+function integratedFrontend() {
+    return loadFrontend(
+        fileURLToPath(
+            new URL('../../../frontend/', import.meta.url)
+        ),
+        'https://id.test:8443/realms/multi-factor-authentication'
+    );
+}
+
+test('integrated frontend serves reviewed assets without exposing private files', async () => {
+    await withApp(async app => {
+        const page = await app.request('/');
+
+        assert.equal(page.status, 200);
+
+        assert.match(
+            page.headers.get('content-type'),
+            /text\/html/
+        );
+
+        assert.equal(
+            page.headers.get('cache-control'),
+            'no-store'
+        );
+
+        assert.equal(
+            page.headers.get('referrer-policy'),
+            'same-origin'
+        );
+
+        assert.match(
+            page.headers.get('content-security-policy'),
+            /script-src 'self'/
+        );
+
+        assert.match(
+            page.headers.get('permissions-policy'),
+            /camera=\(self\)/
+        );
+
+        const html = await page.text();
+
+        assert.match(html, /js\/app\.js/);
+        assert.doesNotMatch(html, /mock-api\.js/);
+
+        for (const route of [
+            '/style.css',
+            '/js/api-client.js',
+            '/js/api-feedback.js',
+            '/js/camera.js',
+            '/js/app.js'
+        ]) {
+            const response = await app.request(route);
+            assert.equal(response.status, 200);
+        }
+
+        for (const route of [
+            '/js/mock-api.js',
+            '/README.md',
+            '/.env',
+            '/src/app.js',
+            '/tests/app.test.cjs',
+            '/lab/login',
+            '/lab/biometrics'
+        ]) {
+            const response = await app.request(route);
+            assert.equal(response.status, 404);
+        }
+
+        const denied = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(denied.status, 401);
+
+    }, {
+        frontend: integratedFrontend(),
+        enableOperations: true
+    });
+});
+
+test('integrated TOTP callback returns to frontend with rotated session', async () => {
+    await withApp(async app => {
+        await app.initialize();
+
+        const oldCookie = app.getCookie();
+
+        const { callbackPath } = await app.begin(
+            'totp',
+            'view'
+        );
+
+        const response = await app.request(callbackPath);
+
+        assert.equal(response.status, 303);
+        assert.equal(response.headers.get('location'), '/');
+        assert.notEqual(app.getCookie(), oldCookie);
+
+        const status = await app.initialize();
+
+        assert.equal(status.status, 'totp_verified');
+        assert.equal(status.csrfToken.length, 43);
+        assert.equal(status.accessToken, undefined);
+
+        const result = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(result.status, 200);
+
+        const replay = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(replay.status, 409);
+
+    }, {
+        frontend: integratedFrontend(),
+        enableOperations: true
+    });
+});
+
+test('frontend callback navigation preserves incomplete face authentication', async () => {
+    await withApp(async app => {
+        await app.initialize();
+
+        const { callbackPath } = await app.begin(
+            'face',
+            'view'
+        );
+
+        const response = await app.request(callbackPath);
+
+        assert.equal(response.status, 303);
+        assert.equal(response.headers.get('location'), '/');
+
+        const status = await app.initialize();
+
+        assert.equal(status.status, 'pending_face');
+
+        const result = await app.post(
+            '/operations/execute'
+        );
+
+        assert.equal(result.status, 403);
+
+    }, {
+        frontend: integratedFrontend(),
+        enableOperations: true
     });
 });
