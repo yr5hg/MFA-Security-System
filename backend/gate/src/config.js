@@ -53,6 +53,20 @@ function positiveInteger(env, name, max = Number.MAX_SAFE_INTEGER) {
     return number;
 }
 
+function labPagesEnabled(env) {
+    const value = env.ENABLE_LAB_PAGES;
+
+    if (value === undefined || value === 'false') {
+        return false;
+    }
+
+    if (value === 'true') {
+        return true;
+    }
+
+    throw new Error('Invalid ENABLE_LAB_PAGES configuration');
+}
+
 function faceThreshold(env) {
     const value = env.FACE_SIMILARITY_THRESHOLD?.trim();
 
@@ -96,6 +110,7 @@ export function loadConfig(env = process.env) {
     return Object.freeze({
         gateOrigin,
         gateListenHost,
+        enableLabPages: labPagesEnabled(env),
 
         keycloakIssuer: httpsUrl(env, 'KEYCLOAK_ISSUER'),
         totpClientId,
