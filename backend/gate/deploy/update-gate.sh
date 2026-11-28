@@ -47,6 +47,7 @@ echo "Installing backend modules..."
 
 for file in \
     app.js \
+    frontend.js \
     config.js \
     session.js \
     attempt.js \
@@ -71,6 +72,22 @@ do
         "$GATE_DIR/src/$file" \
         "$STAGE_DIR/src/$file"
 done
+
+FRONTEND_SOURCE="$GATE_DIR/../../frontend"
+
+if [[ -d "$FRONTEND_SOURCE" ]]; then
+    echo "Installing approved frontend assets..."
+
+    install -d -m 755 -o root -g root "$STAGE_DIR/frontend/js"
+
+    for asset in index.html style.css js/api-client.js js/api-feedback.js js/camera.js js/app.js; do
+        install -m 644 -o root -g root "$FRONTEND_SOURCE/$asset" "$STAGE_DIR/frontend/$asset"
+    done
+
+    for asset in "$STAGE_DIR"/frontend/js/*.js; do
+        /usr/bin/node --check "$asset"
+    done
+fi
 
 echo "Installing locked runtime dependencies..."
 
