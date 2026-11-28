@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { createApp } from './app.js';
+import { loadFrontend } from './frontend.js';
 import { loadConfig } from './config.js';
 import { loadOidcClients } from './oidc.js';
 import {
@@ -81,7 +82,19 @@ try {
         }
     }
 
+    const frontend = config.frontendDir
+        ? loadFrontend(
+            config.frontendDir,
+            config.keycloakIssuer
+        )
+        : null;
+
+    if (frontend) {
+        console.log('Integrated frontend initialized');
+    }
+
     const server = createApp({
+        frontend,
         tls,
         config,
         clients,

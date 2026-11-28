@@ -112,6 +112,10 @@ export function loadConfig(env = process.env) {
         gateListenHost,
         enableLabPages: labPagesEnabled(env),
 
+        frontendDir: env.FRONTEND_DIR?.trim()
+            ? absolutePath(env, 'FRONTEND_DIR')
+            : null,
+
         keycloakIssuer: httpsUrl(env, 'KEYCLOAK_ISSUER'),
         totpClientId,
         faceClientId,
