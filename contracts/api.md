@@ -1,10 +1,10 @@
 # Integration contract
 
-**Proposed revision 0.6 · 25 November 2026 · Phase 2**
+**Implementation revision 0.8 · Phase 2**
 
-This document defines the minimum integration agreement for the team's Kali Linux demonstration. It is a plan, not evidence that the endpoints are implemented or tested. The browser, Keycloak, Node.js gate and private Human verifier are intended to run in the Kali lab. No Python or external face-verification API is required.
+This document defines the minimum integration agreement for the team's Kali Linux demonstration. The trusted gate has been implemented and developer-tested on Kali Linux. Frontend integration has been implemented and developer-tested. Independent evaluation remains pending. The browser, Keycloak, Node.js gate and private Human verifier are intended to run in the Kali lab. No Python or external face-verification API is required.
 
-**Current Kali lab status (Omar):** The realm already created in Keycloak is `multi-factor-authentication`; its current development URL is `http://127.0.0.1:8080/realms/multi-factor-authentication`. The HTTPS issuer below is the **planned integration endpoint** and is not confirmed live. Anas must implement and test the callback routes before the team can claim they work.
+**Current Kali lab status:** The integrated browser frontend, trusted gate, Keycloak and private face verifier have been developer-tested on Anas's Kali Linux VM. The Keycloak issuer is `https://id.test:8443/realms/multi-factor-authentication` and the gate origin is `https://gate.test:8444`. Team-wide deployment and independent evaluation remain pending.
 
 ## 1. Components and access rules
 
@@ -19,7 +19,7 @@ This document defines the minimum integration agreement for the team's Kali Linu
 | Login methods | Fresh password + TOTP, **or** fresh password + server-verified face. Exactly one second factor per login. |
 | Protected actions | `view` for permitted users, `admin` for administrators; enrollment and approval are separate sensitive actions. |
 
-The protected lab resource is owned by the gate; `lab-resource` is an audience label, **not a separate server**. The ID token must have the selected Keycloak client as its audience. For access-token introspection, configure the access token to include both `lab-resource` and the selected client as audiences, and use that same client to perform introspection. No third client is needed.
+The protected lab resource is root-owned and readable by the gate service account; `lab-resource` is an audience label, **not a separate server**. The ID token must have the selected Keycloak client as its audience. For access-token introspection, configure the access token to include both `lab-resource` and the selected client as audiences, and use that same client to perform introspection. No third client is needed.
 
 ## 2. Browser-to-gate interfaces
 
@@ -32,10 +32,117 @@ The protected lab resource is owned by the gate; `lab-resource` is an audience l
 | `POST /face/verify` | JPEG, challenge, session and CSRF token | Verify exactly one face through the private worker and mark this attempt as face-verified only on a valid match. |
 | `POST /factor/approvals` | Target account and `enroll` or `replace` | Administrator using fresh password + TOTP records a short-lived approval for that account. |
 | `POST /face/enroll` | JPEG, owner session, consent and challenge | Owner using fresh password + TOTP and an unused matching administrator approval saves or replaces their reference. |
-| `POST /operations/execute` | Session and CSRF token | Check the completed selected factor and required role, execute only the action saved in the attempt, then consume it. |
-| `POST /attempts/cancel` / `POST /logout` | Session and CSRF token | Cancel the attempt; logout also clears the local session and initiates Keycloak logout. |
+| `POST /operations/execute` | Session and CSRF token | Check the completed selected factor and required role, execute only the action saved in the attempt, consume the authentication proof before executing the protected effect. |
+| `POST /attempts/cancel` / `POST /logout` | Session and CSRF token | Cancel the attempt; logout also clears the local session. Keycloak SSO logout remains pending integration. |
+| `POST /face/withdraw` | Dedicated owner TOTP proof and explicit withdrawal confirmation | Remove the active biometric reference and invalidate associated local authorization state. |
 
-Only the gate selects the user, action, reference and authorization result. The browser may request an action, but cannot supply an accepted face-match flag, a role or a reference path.
+Only the gate selects the trusted identity, accepted action, reference and authorization result. The browser may request an action, but cannot supply an accepted face-match flag, a role or a reference path.
+
+### 2.1 Implemented request formats
+
+All state-changing requests require a valid gate
+session and the exact application origin.
+
+Obtain the session-bound CSRF token from
+GET /attempts/current.
+
+For JSON requests, send Content-Type:
+application/json and X-CSRF-Token.
+
+Authentication may also be started using a
+same-origin HTML form with a csrfToken field.
+
+POST /attempts accepts:
+
+- method: totp or face
+- action: view, admin, approve_enroll,
+  approve_replace, face_enroll, face_replace
+  or face_withdraw
+- targetSubject: required for approval actions only
+
+Sensitive biometric actions require TOTP.
+
+POST /factor/approvals accepts:
+
+- targetSubject
+- operation: enroll or replace
+- identityChecked: true
+
+The target must match the dedicated administrator
+authentication proof.
+
+POST /face/verify accepts a raw JPEG body with:
+
+- Content-Type: image/jpeg
+- X-CSRF-Token
+- X-Capture-Challenge
+
+POST /face/enroll uses the same raw JPEG format
+and additionally requires:
+
+- X-Enrollment-Consent: true
+
+Enrollment and replacement use the same endpoint,
+but require distinct authentication purposes and
+matching administrator approvals.
+
+POST /face/withdraw accepts:
+
+    {"confirmWithdrawal": true}
+
+POST /operations/execute, POST /attempts/cancel
+and POST /logout accept an empty JSON object when
+the CSRF token is supplied through the header.
+
+The browser must not supply a role, authorization
+decision or biometric match result.
+
+Retrieve fresh attempt status and CSRF information
+after successful OIDC callback session rotation.
+
+### 2.2 Integration status
+
+Successful OIDC callbacks redirect to the application
+homepage when frontend hosting is configured:
+
+    /
+
+Backend-only mode retains the callback destination:
+
+    /attempts/current
+
+The integrated frontend obtains fresh session status
+and CSRF information after callback navigation.
+
+Failed callbacks remain denied with an HTTP 401
+response.
+
+Local logout is implemented and tested.
+Keycloak SSO logout is not yet implemented.
+
+Temporary laboratory pages are disabled by default.
+
+Integrated frontend configuration:
+
+    FRONTEND_DIR=/opt/mfa-lab/gate/frontend
+
+The gate serves only these public assets:
+
+- /
+- /style.css
+- /js/api-client.js
+- /js/api-feedback.js
+- /js/camera.js
+- /js/app.js
+
+The deployed assets are root-owned and are not
+writable by the gate service account.
+
+Mock API files, tests, backend source files and
+private configuration are not publicly served.
+
+The gate currently uses an experimental face
+similarity threshold of 0.66.
 
 ## 3. Keycloak agreement · Omar and Anas
 
