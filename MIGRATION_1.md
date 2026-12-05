@@ -1,10 +1,9 @@
-
 # Face Verification and TOTP Redesign — Migration Record
 
 **Project:** MFA Security System  
 **Phase:** Information Systems Security — Phase 2  
-**Deadline:** 30 November 2026  
-**Status:** Documentation migration completed; integrated implementation and security testing remain pending.
+**Original Deadline:** 30 November 2026  
+**Status:** Documentation migration and integrated laboratory implementation completed. Developer-reported security tests are documented. Independent validation and fresh-VM reproduction remain pending.
 
 ## 1. Repository and Migration History
 
@@ -23,44 +22,50 @@ Historical baseline commits:
 
 These commit identifiers document the earlier migration history. They are not a claim about the latest commit in the current repository.
 
-The previous repository name is retained here for historical reference only.
+The previous repository name is retained for historical reference only.
 
 No remote branch, commit or pull request was changed during the original documentation preparation.
 
-Preserve existing implementation code, feature branches, repository history and directory placeholders.
+Preserve the current implementation and relevant repository history. Do not restore obsolete voice verification components or overwrite newer implementation work.
 
 ## 2. Current Design
 
 The project replaces experimental SpeechBrain voice verification with experimental face verification using the Human JavaScript library.
 
-Every ordinary login requires:
+Each ordinary protected-operation authentication attempt requires:
 
 1. Fresh password authentication through Keycloak.
 2. One selected second factor:
    - TOTP verification, or
    - Server-side face verification.
 
-The two authentication methods are separate. Ordinary login does not require TOTP and face verification together.
+The two authentication methods are separate. Ordinary authentication does not require TOTP and face verification together.
 
-The system uses browser webcam capture, private Node.js face comparison, trusted sessions and role-based access control.
+The system uses browser webcam capture, private Node.js face comparison, trusted sessions, role-based access control and single-use authorization proofs.
 
-All computer-side components run inside Kali Linux without Python.
+Biometric enrollment, replacement and withdrawal follow dedicated authentication and authorization procedures.
+
+All computer-side components run locally inside Kali Linux without Python or cloud biometric services.
+
+Voice verification is no longer part of the current implementation.
 
 ## 3. Current Keycloak Configuration
 
-The existing Kali laboratory uses:
+The documented integrated Kali laboratory uses:
 
 - Keycloak version: `26.8.2`
+- Java: `OpenJDK 25`
 - Realm: `multi-factor-authentication`
 - Application roles: `regular_user`, `administrator`
 - TOTP client ID: `gate-totp`
 - Face client ID: `gate-face`
+- Resource audience: `lab-resource`
 
-The current Keycloak development instance runs at:
+The previous HTTP development instance used:
 
 `http://127.0.0.1:8080`
 
-The planned HTTPS integration endpoints are:
+The integrated HTTPS endpoints are:
 
 - Keycloak: `https://id.test:8443`
 - Application gate: `https://gate.test:8444`
@@ -70,13 +75,23 @@ The documented redirect URIs are:
 - TOTP: `https://gate.test:8444/oidc/totp/callback`
 - Face: `https://gate.test:8444/oidc/face/callback`
 
-These are integration contracts, not proof that the backend routes have been implemented or tested.
+The documented OTP configuration uses six digits, a 30-second period, a look-ahead window of one and disabled code reuse.
 
-The backend developer must implement and verify the callback routes.
+The documented Linux security evaluation recorded:
+
+| Port | State | Purpose |
+|---|---|---|
+| 8080 | Closed | Previous HTTP development mode |
+| 8443 | Open | Keycloak HTTPS |
+| 8444 | Open | Trusted Gate HTTPS |
+
+Both HTTPS services operate locally on the loopback interface.
+
+The callback routes and integrated authentication workflows are implemented, with developer-reported integration results documented in the Phase 2 report.
 
 ## 4. Documentation Files
 
-The project documentation includes:
+The migration covered the following project documentation and configuration files:
 
 - `README.md`
 - `PROJECT_REQUIREMENTS.md`
@@ -89,21 +104,23 @@ The project documentation includes:
 - `MIGRATION_1.md`
 - `.env.example`
 
-Additional project documentation is listed in:
+Additional documentation referenced during the original migration included:
 
-- [File Mapping](FILE_MAPPING.md)
-- [Implementation Status](IMPLEMENTATION_STATUS.md)
-- [Review Checklist](REVIEW_CHECKLIST.md)
+- `FILE_MAPPING.md`
+- `IMPLEMENTATION_STATUS.md`
+- `REVIEW_CHECKLIST.md`
 
-Changes to these files must remain consistent with the current design and actual Keycloak configuration.
+This list records the documentation scope of the migration. Refer to the current `main` branch for the latest available files.
+
+Documentation changes must remain consistent with the current implementation, Keycloak configuration and documented laboratory results.
 
 Do not overwrite newer implementation work from other team members.
 
 ## 5. Git Workflow for Future Changes
 
-From the local repository root in Windows PowerShell:
+From the local repository root:
 
-```powershell
+```bash
 git status
 git fetch origin
 git switch main
@@ -111,17 +128,17 @@ git pull --ff-only origin main
 git rev-parse HEAD
 ```
 
-Before making changes, ensure existing work is committed or safely stashed.
+Before switching branches or making changes, ensure existing work is committed or safely stashed.
 
 Create a new documentation branch with a unique name when necessary:
 
-```powershell
+```bash
 git switch -c docs/keycloak-config-alignment
 ```
 
 After editing the required files:
 
-```powershell
+```bash
 git status --short
 git diff --stat
 git diff --check
@@ -129,46 +146,53 @@ git diff --check
 
 Stage and review only the intended changes:
 
-```powershell
+```bash
 git add .env.example contracts/api.md KALI_SETUP.md MIGRATION_1.md
 git diff --cached --stat
 git diff --cached --check
 git diff --cached --name-only
 ```
 
-The files listed in the staging command are examples for the current configuration-alignment update. Include additional reviewed files only when they actually require changes.
+The files listed in the staging command are examples. Stage only the files that were intentionally reviewed and modified.
 
-Confirm that no secrets, biometric data or unrelated code are staged.
+Confirm that no secrets, biometric data or unrelated implementation changes are staged.
 
 Commit and push:
 
-```powershell
-git commit -m "Align documentation with current Keycloak configuration"
+```bash
+git commit -m "Align documentation with current implementation"
 git push -u origin docs/keycloak-config-alignment
 ```
 
-Open a pull request to `main` and use the [Review Checklist](REVIEW_CHECKLIST.md) before merging.
+Open a pull request to `main` and review the intended changes before merging.
 
-Do not recreate an already existing branch or repeat the original migration unnecessarily.
+Do not recreate an existing branch or repeat the original migration unnecessarily.
 
 ## 6. Team Responsibilities
 
 The five team members retain their assigned responsibilities.
 
-See [Team Responsibilities](TEAM_RESPONSIBILITIES.md) for individual tasks, implementation boundaries and integration milestones.
+See [Team Responsibilities](https://github.com/yr5hg/MFA-Security-System/blob/main/TEAM_RESPONSIBILITIES.md) for individual tasks, implementation boundaries and integration responsibilities.
 
 ## 7. Scope and Limits
 
-The documentation describes the planned authentication architecture and integration requirements.
+This migration record documents the transition from experimental voice verification to experimental Human face verification while preserving the independent TOTP authentication route.
 
-It does not demonstrate that the complete application is implemented or tested.
+The integrated laboratory implementation includes:
 
-The reported Kali webcam and Human browser demonstration is an initial proof of concept.
+- Keycloak password and TOTP authentication.
+- OIDC callback handling.
+- Private server-side face verification.
+- Trusted session management.
+- Role-based protected operations.
+- Supervised biometric reference management.
 
-Keycloak integration, application callback handling, server-side face matching, protected operations and security testing still require verification.
+The Phase 2 report documents automated regression testing, developer-reported live authentication results and Linux security evaluation.
 
-Record actual progress in [Implementation Status](IMPLEMENTATION_STATUS.md).
+The face verification mechanism remains experimental and does not implement dedicated liveness detection.
 
-Do not commit passwords, client secrets, OTP seeds, facial images, biometric descriptors or authentication tokens.
+Independent validation and fresh-VM reproduction remain pending at the documented Phase 2 checkpoint.
 
-**Phase 2 deadline:** 30 November 2026.
+Refer to the current project documentation and security evaluation records for detailed implementation and test results.
+
+Do not commit passwords, client secrets, OTP seeds, private facial images, biometric descriptors or authentication tokens.
