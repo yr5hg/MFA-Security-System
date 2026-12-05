@@ -281,7 +281,7 @@ Detailed results are maintained in the project test cases, security evaluation d
 
 The original course handout specifies:
 
-- Phase 2: 30 November 2026 (8 marks).
+- Phase 2: 6 December 2026 (8 marks).
 - Phase 3 and presentation: 20 December 2026 (12 marks).
 
 All five students contribute across the three phases.
