@@ -173,7 +173,7 @@ The following table preserves the original Phase 2 work schedule.
 | 27 Nov | Integrate the TOTP path, followed by supervised facial enrollment and face verification. Confirm consistent account identity. | Authorized and denied protected operations on both authentication paths |
 | 28 Nov | Test recovery, expiration, method isolation, concurrent attempts, roles and biometric behavior. | Actual outcomes, trial counts, security observations and documented limitations |
 | 29 Nov | Prepare Preliminary Knowledge, Proposed Model and Simulation Results with contributions from all members. | Reviewed cumulative report with labeled figures, references and findings |
-| 30 Nov | Reproduce the final demonstration and submit the cumulative Word report. | Demonstration record and submission confirmation |
+| 6 Dec | Reproduce the final demonstration and submit the cumulative Word report. | Demonstration record and submission confirmation |
 
 **Original Phase 2 deadline:** 30 November 2026.
 
