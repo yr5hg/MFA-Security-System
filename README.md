@@ -1,15 +1,14 @@
-
 # User Accounts and Multi-Factor Login Security
 
 **Information Systems Security · Group 1 · Phase 2 · Kali Linux Lab**
 
-**Project version:** Draft v0.5 — Face Verification + TOTP  
-**Phase 2 deadline:** 30 November 2026  
-**Status:** Implementation in progress; integrated authentication and security tests pending.
+**Project stage:** Phase 2 — Integrated Face Verification + TOTP  
+**Phase 2 deadline:** 6 December 2026  
+**Status:** Integrated laboratory implementation; developer evaluation recorded; independent validation and fresh-machine reproduction remain outstanding.
 
 ## Project Overview
 
-This project aims to protect user accounts and sensitive operations using flexible Two-Factor Authentication (2FA) and Role-Based Access Control (RBAC).
+This project implements a laboratory system designed to protect user accounts and sensitive operations using flexible Two-Factor Authentication (2FA) and Role-Based Access Control (RBAC).
 
 Every ordinary login requires a valid username and password, followed by **one second-factor method selected by the user**:
 
@@ -18,9 +17,9 @@ Every ordinary login requires a valid username and password, followed by **one s
 
 Both authentication methods are supported, but the user completes only one selected second factor per login. This is flexible 2FA, not mandatory three-factor authentication.
 
-Keycloak manages user accounts, passwords, TOTP and roles. Human provides the facial recognition capability. A trusted local backend enforces authentication, second-factor completion, session validity and role-based permissions before allowing access to protected operations.
+Keycloak manages user accounts, passwords, TOTP and roles. Human provides one-to-one facial verification through descriptor comparison. A trusted local backend enforces authentication, second-factor completion, session validity and role-based permissions before allowing access to protected operations.
 
-The system protects an ordinary user resource and an Administrator-only operation in an isolated Kali Linux laboratory environment.
+The system protects a root-owned Linux test file in an isolated Kali Linux laboratory environment. The `view` operation returns its contents; the administrator-only `admin` operation returns its SHA-256 digest and size. Sensitive biometric management operations require dedicated password and TOTP authentication.
 
 ## Authentication Methods
 
@@ -32,7 +31,7 @@ The system protects an ordinary user resource and an Administrator-only operatio
 **Important authentication rules:**
 
 - A valid password alone never grants protected access.
-- Each authentication attempt uses one selected second-factor method.
+- Each ordinary authentication attempt uses one selected second-factor method.
 - Switching methods cancels the current attempt and requires fresh authentication.
 - TOTP does not require camera interaction.
 - Face Verification does not require a TOTP code during its ordinary login path.
@@ -65,7 +64,7 @@ The system protects an ordinary user resource and an Administrator-only operatio
 - No unnecessary paid services are required.
 - Biometric templates and authentication secrets must remain outside the public repository.
 
-The selected Human and Node.js versions, model assets and backend compatibility must be tested and documented before claiming a completed server-side verifier.
+The reported integration checkpoint uses Keycloak 26.8.2, OpenJDK 25, Node.js 24.22.2, npm 12.2.0, openid-client 6.9.1, Human 3.3.6 and TensorFlow.js 4.22.0 (WASM).
 
 ## System Architecture
 
@@ -94,6 +93,7 @@ flowchart TD
     V["Trusted gate validates current authentication evidence"]
     R{"Authorized role and allowed operation?"}
 
+    P["Revalidate session, token, action and reference; consume proof once"]
     G["Protected lab resource"]
     D["Access denied"]
 
@@ -118,11 +118,13 @@ flowchart TD
 
     V --> R
 
-    R -->|Allowed| G
+    R -->|Allowed| P
+    P -->|Valid| G
+    P -->|Invalid| D
     R -->|Denied| D
 ```
 
-The diagram describes the intended architecture, not a completed implementation.
+The diagram summarizes the integrated ordinary protected-operation flow. Biometric management follows separate purpose-bound TOTP workflows.
 
 ### Security Boundary
 
@@ -132,48 +134,35 @@ Browser-controlled values such as `faceVerified = true`, a displayed match resul
 
 The backend must associate face verification with the correct authenticated Keycloak user and current login attempt.
 
-Face references must be protected, versioned and invalidated when replaced.
+Face references are stored privately and versioned. Replacement and withdrawal invalidate affected local authorization. Enrollment and replacement require a one-use administrator approval, fresh owner TOTP authentication and explicit consent. Withdrawal requires dedicated owner TOTP authentication and confirmation.
 
-Keycloak authentication-flow behavior, including TOTP enforcement, existing SSO sessions and authentication evidence, must be verified on the selected release.
+The gate uses separate confidential OIDC clients (`gate-totp` and `gate-face`), Authorization Code Flow with PKCE S256, state, nonce, fresh authentication and validation of identity and factor evidence. Local logout does not terminate Keycloak SSO.
 
 A token or session must not be considered sufficient merely because it is active.
 
 ## Current Implementation Status
 
-The team has completed the initial environment preparation and Human browser proof of concept.
+The Phase 2 report describes an integrated laboratory implementation deployed inside Kali Linux. Both ordinary authentication routes were reported operational by the developer.
 
-**Reported preparation:**
+- Same-origin HTTPS browser application and trusted Node.js gate at `gate.test:8444`; Keycloak at `id.test:8443`.
+- Private Human.js verifier with account-bound, versioned biometric references and supervised enrollment, replacement and withdrawal.
+- Session-bound, purpose-bound authentication attempts, CSRF protection, token introspection, role-based authorization and single-use operation proofs.
+- Root-owned protected file with mode `0640`, dedicated non-root systemd service and loopback HTTPS.
+- Local session lifetime of 15 minutes, attempt limit of five minutes, 60-second capture challenge, JPEG limit of 1 MiB, 10-second worker timeout and similarity threshold of 0.66.
+- TOTP policy: six digits, 30-second period, look-ahead window of one and disabled reuse.
 
-- Kali Linux virtual machine running inside Oracle VirtualBox.
-- Webcam passthrough configured and tested.
-- Camera preview tested with `guvcview`.
-- Git, Node.js and npm installed.
-- Human repository downloaded locally.
-- Human Face ID demonstration served in the Kali browser.
-- Live camera input displayed successfully.
+The report records 290 backend and 70 frontend regression tests passing at the integration checkpoint. Live integration results are developer-reported. Independent security evaluation and reproduction on a second VM remain outstanding.
 
-**Remaining integration milestones:**
-
-1. Verify Human-based local face comparison in the selected Node.js runtime.
-2. Implement the browser camera capture and enrollment interface.
-3. Configure the required Keycloak authentication paths.
-4. Establish trusted biometric enrollment and comparison.
-5. Integrate the TOTP and Face Verification paths.
-6. Enforce the actual protected resource boundary.
-7. Execute and record the security acceptance tests.
-
-The browser demonstration is not evidence that complete authentication, enrollment security or protected resource authorization is already implemented.
-
-See [Implementation Status](IMPLEMENTATION_STATUS.md) for the detailed progress record.
+See [Implementation Status](IMPLEMENTATION_STATUS.md) and [Final Integration Results](backend/gate/docs/final-integration-results.md).
 
 ## Team Responsibilities
 
-| Owner | Component | Intended Implementation Location |
+| Owner | Component | Implementation Location |
 |---|---|---|
 | Omar Aljaouni | Keycloak identity management, passwords, TOTP and user roles | `keycloak/` |
 | Sara Alqadi | Webcam capture, face enrollment, capture validation and replacement interface | `frontend/`, `frontend/js/` |
-| Yousef Taha | Human integration, face descriptor extraction, matching and threshold calibration | Face-verifier module under `backend/` |
-| Anas Musa | Authentication method selection, trusted sessions, integration, protected operations, RBAC and recovery | Gate and access-control modules under `backend/` |
+| Yousef Taha | Human integration, face descriptor extraction, matching and threshold calibration | `backend/face-verifier/` |
+| Anas Musa | Authentication method selection, trusted sessions, integration, protected operations, RBAC and recovery | `backend/gate/` |
 | Hamzeh Abu Jumaa | Independent security testing, biometric evaluation and evidence collection | `tests/` and root test matrix |
 
 Each member owns a clearly defined component and its acceptance evidence.
@@ -188,7 +177,7 @@ See [Team Responsibilities](TEAM_RESPONSIBILITIES.md) for detailed tasks, handof
 |---|---|
 | [PROJECT_REQUIREMENTS.md](PROJECT_REQUIREMENTS.md) | Functional, non-functional and security requirements |
 | [TEAM_RESPONSIBILITIES.md](TEAM_RESPONSIBILITIES.md) | Team assignments, implementation tasks, handoffs and roadmap |
-| [contracts/api.md](contracts/api.md) | Proposed interface contracts and trust boundaries |
+| [contracts/api.md](contracts/api.md) | Integration contract and trust boundaries |
 | [KALI_SETUP.md](KALI_SETUP.md) | Kali Linux environment setup and implementation guidance |
 | [architecture.md](architecture.md) | Detailed architecture, authentication flows and diagrams |
 | [test_cases.md](test_cases.md) | Expected versus observed security test matrix |
@@ -197,23 +186,13 @@ See [Team Responsibilities](TEAM_RESPONSIBILITIES.md) for detailed tasks, handof
 | `keycloak/` | Keycloak configuration and authentication setup |
 | `frontend/` | Browser interface and camera capture |
 | `backend/` | Private face verifier, trusted gate and protected operations |
-| `tests/` | Security test assets and independent evaluation |
+| `tests/` | Security test assets and recorded evaluation |
 
-Implementation directories may remain reserved until their assigned components are developed. Empty directories are not evidence of implemented functionality.
+The repository also contains the [security evaluation report](tests/SECURITY-EVALUATION.md), [face-verifier handoff](backend/face-verifier/PART7-HANDOFF.md) and [Linux security evaluation](backend/gate/docs/linux-security-evaluation.md).
 
-## First Implementation Checkpoint
+## Integrated Implementation Checkpoint
 
-The first milestone is to independently verify the core components before attempting complete integration.
-
-- **Omar:** Demonstrate the intended Keycloak password and TOTP behavior. Verify the selected login methods, factor evidence, roles and absence of unintended authentication shortcuts.
-- **Sara:** Demonstrate reliable webcam access, camera preview and bounded facial capture using the Kali browser. Document permission and capture failures.
-- **Yousef:** Demonstrate genuine and impostor facial comparisons using Human with a compatible local Node.js configuration. Record model versions and comparison rules.
-- **Anas:** Demonstrate an actual protected resource boundary, trusted session handling and denial of direct unauthorized access. Prepare integration of the two selected methods.
-- **Hamzeh:** Prepare the independent security test matrix and execute authorized positive and negative tests when each component is ready.
-
-The integrated milestone is achieved only when both authentication routes independently authorize an allowed protected operation and reject invalid attempts.
-
-If a technical dependency remains unresolved, the team must record component-level progress and identify the blocked integration rather than claiming complete 2FA.
+The report records integration of the Keycloak authentication flows, browser capture interface, private verifier and trusted gate with protected Linux operations. The developer reported successful ordinary TOTP and face authentication, role enforcement, single-use proof behavior and biometric lifecycle operations. These observations are not independent certification or exhaustive security validation.
 
 ## Phase 2 Roadmap
 
@@ -224,9 +203,9 @@ If a technical dependency remains unresolved, the team must record component-lev
 | 27 November 2026 | Integrate Password + TOTP, followed by supervised face enrollment and Face Verification |
 | 28 November 2026 | Perform recovery, authorization, session, presentation and security evaluation tests |
 | 29 November 2026 | Integrate the Phase 2 report, diagrams, results, limitations and supporting references |
-| 30 November 2026 | Reproduce the demonstration and submit the cumulative project report |
+| 6 December 2026 | Reproduce the demonstration and submit the cumulative project report |
 
-These dates are implementation targets. They do not indicate completed work.
+The November dates represent original implementation targets, not evidence that every milestone was completed on schedule. The final Phase 2 submission deadline was updated to 6 December 2026.
 
 ## Security Testing
 
@@ -246,10 +225,40 @@ The acceptance tests cover:
 - Incorrect role permissions.
 - Unauthorized protected resource access.
 - Enrollment, replacement and recovery controls.
-- Photograph and video presentation trials where feasible.
+- Photograph and video presentation trials.
 - Basic laboratory network and permission inspection.
 
-All test results remain **Pending** until they have been executed and supported by actual sanitized evidence.
+### Recorded Evaluation Results
+
+| Regression suite | Passed | Failed |
+|---|---:|---:|
+| Backend gate | 290 | 0 |
+| Frontend | 70 | 0 |
+| Combined | 360 | 0 |
+
+These are recorded integration-checkpoint results, not a fresh independent test execution. The frontend total includes eight legacy mock component tests; mock assets are not served by the integrated application.
+
+| Security evaluation matrix | Scenarios |
+|---|---:|
+| Pass within recorded scope | 33 |
+| Partial | 7 |
+| Pending | 0 |
+| Failed recorded | 0 |
+| Total | 40 |
+
+The matrix is separate from the 360 regression tests. Partial coverage remains for T-08, T-15, T-23, T-28, T-29, T-30 and T-35.
+
+### Recorded Face-Verifier Results
+
+At the experimental similarity threshold of 0.66, calibration recorded zero false rejections in six genuine comparisons and zero false acceptances in 12 impostor comparisons.
+
+The held-out set recorded one false rejection in three genuine comparisons (33.3%) and zero false acceptances in six impostor comparisons.
+
+The standalone verifier recorded 21/21 tests passing on each of Node.js 22.23.5 and 24.22.2, with a reported median verification time of 563 ms on Node.js 24. This is verifier latency, not end-to-end latency.
+
+Two photograph/video presentation trials were reported rejected, but no dedicated liveness detection is implemented. These trials do not establish reliable spoof resistance.
+
+See the [Security Evaluation](tests/SECURITY-EVALUATION.md) and [Face-Verifier Handoff](backend/face-verifier/PART7-HANDOFF.md) for evidence and limitations.
 
 A successful login message alone does not prove that protected access-control requirements were satisfied.
 
@@ -277,7 +286,11 @@ Although trusted server-side verification reduces reliance on browser-controlled
 
 The security of the complete flexible authentication system may depend on the weaker available second-factor path.
 
-Factor enrollment and replacement must use supervised identity-verification procedures.
+Factor enrollment and replacement use supervised approval and owner authentication procedures. Sessions and approvals are held in memory; external credential changes require coordinated invalidation.
+
+Biometric withdrawal logically removes the descriptor but does not guarantee forensic erasure.
+
+Independent evaluation, fresh-machine reproduction and production-grade biometric assurance remain outstanding.
 
 Do not commit credentials, OTP seeds, access tokens, facial images, reference descriptors or participant biometric data to GitHub.
 
@@ -285,9 +298,9 @@ Testing must use authorized laboratory accounts and consenting participants.
 
 ## Project Deliverables
 
-The Phase 2 submission is a cumulative report describing the implemented system and its verified results.
+The Phase 2 submission is a cumulative report describing the implemented system and its recorded results.
 
-The team will contribute:
+The Phase 2 report covers:
 
 - **Preliminary Knowledge:** Keycloak, authentication methods and supporting technical background.
 - **Proposed Model:** System architecture, authentication flows, facial verification integration and protected access control.
@@ -302,4 +315,4 @@ No proposed functionality or expected test result should be described as success
 **Environment:** Kali Linux  
 **Authentication:** Password + TOTP OR Password + Experimental Face Verification  
 **Face Verification Library:** Human  
-**Phase 2 Deadline:** 30 November 2026
+**Phase 2 Deadline:** 6 December 2026
