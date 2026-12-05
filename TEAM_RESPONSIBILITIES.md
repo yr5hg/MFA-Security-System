@@ -175,7 +175,7 @@ The following table preserves the original Phase 2 work schedule.
 | 29 Nov | Prepare Preliminary Knowledge, Proposed Model and Simulation Results with contributions from all members. | Reviewed cumulative report with labeled figures, references and findings |
 | 6 Dec | Reproduce the final demonstration and submit the cumulative Word report. | Demonstration record and submission confirmation |
 
-**Original Phase 2 deadline:** 30 November 2026.
+**Updated Phase 2 deadline:** 6 December 2026.
 
 ## Phase 2 Reporting and Shared Definition of Done
 
