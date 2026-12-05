@@ -2,7 +2,7 @@
 
 **Project:** MFA Security System  
 **Phase:** Information Systems Security — Phase 2  
-**Original Deadline:** 30 November 2026  
+**Updated Phase 2 deadline:** 6 December 2026.   
 **Status:** Documentation migration and integrated laboratory implementation completed. Developer-reported security tests are documented. Independent validation and fresh-VM reproduction remain pending.
 
 ## 1. Repository and Migration History
